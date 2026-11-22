@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import warnings
 
-import lightgbm as lgb
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
@@ -84,6 +83,8 @@ def _lgbm_matrix(df: pd.DataFrame, categories: dict) -> pd.DataFrame:
 
 def predict_lgbm(train, test, valid_year: int = 2024):
     """Early-stop on the last training year, then refit on all training years."""
+    import lightgbm as lgb  # heavy optional dependency, only needed here
+
     cats = {c: sorted(train[c].unique()) for c in ("geo", "country")}
     offset = lambda d: (d["log_pop"] - np.log(1e5)).to_numpy()  # noqa: E731
 
