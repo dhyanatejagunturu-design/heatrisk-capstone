@@ -23,11 +23,15 @@
 
 ## S2 checklist
 
-- [ ] Expected-deaths baseline with seasonality and trend
-- [ ] Lagged quasi-Poisson model; thresholds and risk curves
-- [ ] LightGBM and naive baseline
-- [ ] COVID-19 indicators and sensitivity check
-- [ ] All runs in MLflow
+- [x] Expected-deaths baseline with seasonality and trend (`seasonal` model)
+- [x] Lagged quasi-Poisson model; thresholds and risk curves (330 regions, 183 significant)
+- [x] LightGBM and naive baseline (LightGBM best: WAPE 6.4% vs 8.4% naive, summer 2025)
+- [x] COVID-19 indicators and sensitivity check (fit without 2020–2022)
+- [x] All runs in MLflow (`mlflow.db`, experiment `heatrisk-sprint2`)
+- [ ] Confirm with supervisor: test on summer 2025; pooling regions in Sprint 3
+
+**Deliverable:** `region_risk.parquet`, `risk_curves.parquet`, `predictions_test.parquet`,
+`heat_attributable_weekly.parquet`; report `docs/model_results_s2.md`.
 
 ## S3 checklist
 

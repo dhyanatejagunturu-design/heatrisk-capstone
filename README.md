@@ -75,14 +75,16 @@ python -m heatrisk.data.eobs --delete-full  # E-OBS tg/tx v34.0e (~9.4 GB downlo
 python -m heatrisk.exposure.weights         # link census cells to regions
 python -m heatrisk.exposure.temperature     # population-weighted daily/weekly temperature
 python -m heatrisk.data.panel               # panel_weekly.parquet + docs/data_quality_s1.md
+python -m heatrisk.models.run_sprint2       # risk curves, model comparison, MLflow (~30 s)
 ```
+
+View experiment runs with `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
 Other commands:
 
 ```bash
 pytest                                   # data checks and unit tests
 streamlit run app/streamlit_app.py       # dashboard
-mlflow ui                                # experiment tracking
 ```
 
 Study regions: NUTS 3 for FR, IT, ES, EL and NUTS 1 for DE (Eurostat has no finer

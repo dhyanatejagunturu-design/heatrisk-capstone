@@ -76,3 +76,34 @@ full population coverage on normal days. E-OBS has one missing day for Greece
 El Hierro (ES703, 24 weeks) and La Gomera (ES706, 7 weeks) have blank weeks in the
 Eurostat table, most likely weeks with zero or very few deaths. They are left missing
 rather than filled with zeros; the models use the weeks that exist.
+
+## 2026-11-22 · Two model families: curves for estimation, smooth seasonality for forecasting
+
+- **Risk curves** (`models/quasi_poisson.py`): per-region quasi-Poisson with natural splines
+  of weekly mean temperature at lags 0, 1 and 2 weeks (df 4/3/3) and a spline of time with
+  6 df per year, fitted on 2015–2025. The flexible time term absorbs seasonality, trend,
+  influenza seasons and COVID-19 waves, so no COVID dummies are needed here. This model
+  cannot forecast (the time spline does not extrapolate), so it is only used for MMT,
+  thresholds, relative risks and heat-attributable deaths.
+- **Forecasting models** (`models/predict.py`): train 2015–2024, test summer 2025 and June
+  2026. Seasonal baseline (Fourier terms + linear trend + COVID-year dummies), the same plus
+  temperature splines, LightGBM (one model for all regions, Poisson objective, log-population
+  offset) and the naive five-year mean.
+- **Heat threshold** = lowest temperature above the MMT from which the lower 95% bound of
+  the cumulative RR stays above 1 up to the region's 99th percentile.
+
+## 2026-11-22 · Weak per-region signal in France; Paris shows no heat effect
+
+Only 12 of 96 French départements have a significant heat threshold (Greece 38/52, Spain
+43/59, Italy 75/107, Germany 15/16). Weekly data and ~100 deaths per département per week
+give little power. For Paris (FR101) the curve has no minimum: deaths in its hottest weeks
+(279–335) barely exceed a typical summer week (296), consistent with residents leaving the
+city in July–August. **Proposed for Sprint 3:** pool regions within each country
+(multivariate meta-analysis of the spline coefficients, as in two-stage DLNM studies) so that
+small regions borrow strength; report Paris as a known limitation.
+
+## 2026-11-22 · COVID-19 sensitivity
+
+Refitting the curves without 2020–2022 changes the MMT by a median 1.7 °C and the heat
+threshold by a median 1.0 °C; RR at the 99th percentile correlates 0.70 between the two fits,
+and 171 instead of 183 regions keep a significant threshold. Main results use all years.
