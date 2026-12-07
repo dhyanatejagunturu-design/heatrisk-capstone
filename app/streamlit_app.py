@@ -1,7 +1,7 @@
 """Heat Risk EU dashboard.
 
 Run:  streamlit run app/streamlit_app.py
-Reads small precomputed tables from data/processed (built by the Sprint 1-2 pipeline).
+Reads small precomputed tables from data/processed (built by the Sprint 1-3 pipeline).
 """
 
 from __future__ import annotations
@@ -70,10 +70,10 @@ st.sidebar.caption("Results describe places, not individuals. 2026 data is provi
 
 st.title("Heat Risk EU")
 st.caption("Heat-related mortality in Germany, France, Italy, Spain and Greece · "
-           "state after Sprint 2 (data pipeline + regional models)")
+           "state after Sprint 3 (data pipeline, regional models, city vulnerability)")
 
 tabs = st.tabs(["Overview", "Heat thresholds", "Risk curve", "Model comparison",
-                "Heat-attributable deaths"])
+                "Heat-attributable deaths", "City vulnerability", "Validation & SHAP"])
 
 # ------------------------------------------------------------------ overview
 with tabs[0]:
@@ -223,3 +223,86 @@ with tabs[4]:
     st.caption("Deaths × (1 − 1/RR) in weeks hotter than each region's MMT, summed over "
                "regions. 2026 covers June only. Validation against RKI, Santé publique France "
                "and MoMo follows in Sprint 3.")
+
+
+# ------------------------------------------------------------------ city vulnerability (Sprint 3)
+@st.cache_data
+def city_geojson(city: str, cells: pd.DataFrame) -> dict:
+    from pyproj import Transformer
+
+    t = Transformer.from_crs(3035, 4326, always_xy=True)
+    feats = []
+    for r in cells.itertuples():
+        xs = [r.x - 500, r.x + 500, r.x + 500, r.x - 500, r.x - 500]
+        ys = [r.y - 500, r.y - 500, r.y + 500, r.y + 500, r.y - 500]
+        lon, lat = t.transform(xs, ys)
+        ring = [list(pt) for pt in zip(lon, lat, strict=True)]
+        feats.append({"type": "Feature", "id": r.GRD_ID,
+                      "geometry": {"type": "Polygon", "coordinates": [ring]}})
+    return {"type": "FeatureCollection", "features": feats}
+
+
+with tabs[5]:
+    try:
+        hvi = load("city_hvi")
+    except FileNotFoundError:
+        st.info("Run `python -m heatrisk.vulnerability.hvi` first.")
+        st.stop()
+    cities = SETTINGS["cities"]
+    ckey = st.selectbox("City", list(cities), format_func=lambda k: cities[k]["name"])
+    d = hvi[hvi["city"] == ckey].copy()
+    hh = d[d["cluster"] == "HH"]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Populated 1 km cells", f"{len(d):,}")
+    c2.metric("Residents", f"{int(d['pop'].sum()):,}")
+    c3.metric("Hot-spot cells", f"{len(hh):,}")
+    c4.metric("Residents in hot spots", f"{int(hh['pop'].sum()):,}")
+    layer = st.radio("Show", ["Vulnerability fifth", "Hot spots", "Surface temperature (°C)",
+                              "Vegetation (NDVI)", "Tree cover (%)", "Aged 65+ (%)"],
+                     horizontal=True)
+    d["Surface temperature (°C)"] = d["lst_c"].round(1)
+    d["Vegetation (NDVI)"] = d["ndvi"].round(2)
+    d["Tree cover (%)"] = (d["tree_frac"] * 100).round(0)
+    d["Aged 65+ (%)"] = (d["share_65plus"] * 100).round(1)
+    d["Vulnerability fifth"] = d["hvi_class"].astype(str)
+    names = {"HH": "Hot spot", "LL": "Cool spot", "HL": "High among low",
+             "LH": "Low among high", "ns": "Not significant"}
+    d["Hot spots"] = d["cluster"].map(names)
+    gj = city_geojson(ckey, d[["GRD_ID", "x", "y"]])
+    common = {"geojson": gj, "locations": "GRD_ID", "map_style": "carto-positron",
+              "center": {"lat": cities[ckey]["lat"], "lon": cities[ckey]["lon"]}, "zoom": 9,
+              "opacity": 0.75, "height": 620,
+              "hover_data": {"GRD_ID": False, "pop": True, "Surface temperature (°C)": True,
+                             "Aged 65+ (%)": True, "Tree cover (%)": True,
+                             "Vulnerability fifth": True}}
+    if layer == "Vulnerability fifth":
+        fig = px.choropleth_map(d.sort_values("hvi_class"), color=layer, **common,
+                                color_discrete_sequence=["#ffffcc", "#fed976", "#fd8d3c",
+                                                         "#e31a1c", "#800026"])
+    elif layer == "Hot spots":
+        fig = px.choropleth_map(d, color=layer, **common, color_discrete_map={
+            "Hot spot": "#b2182b", "Cool spot": "#2166ac", "High among low": "#f4a582",
+            "Low among high": "#92c5de", "Not significant": "#dddddd"})
+    else:
+        scale = {"Surface temperature (°C)": "Inferno", "Vegetation (NDVI)": "Greens",
+                 "Tree cover (%)": "Greens", "Aged 65+ (%)": "Purples"}[layer]
+        fig = px.choropleth_map(d, color=layer, color_continuous_scale=scale, **common)
+    fig.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0})
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("1 km census cells with at least 50 residents, 30 × 30 km around the centre. "
+               "Vulnerability = mean of an exposure index (PCA of surface temperature, built-up, "
+               "vegetation, tree cover) and the share aged 65+. Hot spots: Local Moran's I, "
+               "p < 0.05.")
+
+# ------------------------------------------------------------------ validation (Sprint 3)
+with tabs[6]:
+    from heatrisk.config import PROJECT_ROOT
+
+    for f in ("validation_s3.md", "berlin_atlas_s3.md"):
+        path = PROJECT_ROOT / "docs" / f
+        if path.exists():
+            st.markdown(path.read_text().replace("# ", "### ", 1))
+    shap_png = PROJECT_ROOT / "reports" / "figures" / "s3_shap.png"
+    if shap_png.exists():
+        st.subheader("What drives the LightGBM forecasts (SHAP)")
+        st.image(str(shap_png))
