@@ -7,12 +7,12 @@ countries:          # ISO 3166-1 alpha-2 as used in NUTS codes (Greece = EL)
   ES: Spain
   EL: Greece
 
-cities:
-  berlin: {country: DE, name: Berlin}
-  paris:  {country: FR, name: Paris}
-  rome:   {country: IT, name: Rome}
-  madrid: {country: ES, name: Madrid}
-  athens: {country: EL, name: Athens}
+cities:              # analysis area: square of 2*half_km around the centre, 1 km census grid
+  berlin: {country: DE, name: Berlin, lat: 52.5200, lon: 13.4050, half_km: 15}
+  paris:  {country: FR, name: Paris,  lat: 48.8566, lon: 2.3522,  half_km: 15}
+  rome:   {country: IT, name: Rome,   lat: 41.8930, lon: 12.4830, half_km: 15}
+  madrid: {country: ES, name: Madrid, lat: 40.4168, lon: -3.7038, half_km: 15}
+  athens: {country: EL, name: Athens, lat: 37.9838, lon: 23.7275, half_km: 15}
 
 period:
   train_start: 2015
@@ -24,6 +24,9 @@ period:
 satellite:
   lst_years: [2022, 2023, 2024, 2025, 2026]
   max_cloud_cover: 20      # percent, scene-level filter
+  ndvi_year: 2025          # Sentinel-2 summer used for vegetation
+  ndvi_max_scenes: 8       # clearest scenes per city
+  min_cell_pop: 50         # vulnerability index uses cells with at least this population
 
 spatial:
   crs: "EPSG:3035"         # ETRS89-LAEA, equal area

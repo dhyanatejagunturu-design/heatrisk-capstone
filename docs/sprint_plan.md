@@ -35,11 +35,18 @@
 
 ## S3 checklist
 
-- [ ] Median summer LST (Landsat, 2022–2026) for five cities
-- [ ] Sentinel-2 NDVI, Urban Atlas trees and building height, share 65+
-- [ ] HVI (PCA weights) and Local Moran's I hot spots
-- [ ] Validate vs RKI, Santé publique France, MoMo; SHAP
-- [ ] Berlin HVI vs Environmental Atlas
+- [x] Median summer LST (Landsat 8/9, June–August 2022–2026) for five cities
+- [x] Sentinel-2 NDVI (summer 2025), tree cover and built-up share (ESA WorldCover instead
+      of Urban Atlas), share 65+ — building height deferred
+- [x] HVI (exposure PCA + age domain) and Local Moran's I hot spots
+- [x] Validate vs RKI, Santé publique France, MoMo (`docs/validation_s3.md`); SHAP
+      (`docs/shap_results_s3.md`)
+- [x] Berlin HVI vs Environmental Atlas (`docs/berlin_atlas_s3.md`)
+- [ ] Pool regional curves within countries (moved to Sprint 4)
+- [ ] Urban Atlas building height (needs CLMS account)
+
+**Deliverable:** `city_hvi.parquet` (5 cities, 1 km cells), `reports/figures/s3_*`,
+results in `docs/hvi_results_s3.md`.
 
 ## S4 checklist
 

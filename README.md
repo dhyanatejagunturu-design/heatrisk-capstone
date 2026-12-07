@@ -76,6 +76,12 @@ python -m heatrisk.exposure.weights         # link census cells to regions
 python -m heatrisk.exposure.temperature     # population-weighted daily/weekly temperature
 python -m heatrisk.data.panel               # panel_weekly.parquet + docs/data_quality_s1.md
 python -m heatrisk.models.run_sprint2       # risk curves, model comparison, MLflow (~30 s)
+python -m heatrisk.vulnerability.satellite  # Landsat, Sentinel-2, WorldCover per city (~3 min)
+python -m heatrisk.vulnerability.hvi        # Heat Vulnerability Index + hot spots
+python -m heatrisk.validation.explain       # SHAP for LightGBM
+python -m heatrisk.validation.official      # comparison with RKI / SpF / MoMo
+python -m heatrisk.validation.berlin_atlas  # comparison with Berlin Environmental Atlas
+python -m heatrisk.models.figures           # report figures
 ```
 
 View experiment runs with `mlflow ui --backend-store-uri sqlite:///mlflow.db`.

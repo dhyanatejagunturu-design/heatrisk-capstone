@@ -18,7 +18,7 @@ authors = [
 dependencies = ["numpy", "pandas", "patsy", "pyyaml", "scipy", "statsmodels", "xarray"]
 
 [project.optional-dependencies]
-test = ["pytest"]
+test = ["pytest", "scikit-learn", "esda", "libpysal", "rasterio", "pyproj", "requests"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

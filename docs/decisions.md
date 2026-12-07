@@ -107,3 +107,46 @@ small regions borrow strength; report Paris as a known limitation.
 Refitting the curves without 2020–2022 changes the MMT by a median 1.7 °C and the heat
 threshold by a median 1.0 °C; RR at the 99th percentile correlates 0.70 between the two fits,
 and 171 instead of 183 regions keep a significant threshold. Main results use all years.
+
+## 2026-12-07 · Satellite data from Microsoft Planetary Computer; WorldCover instead of Urban Atlas
+
+Landsat 8/9 Collection 2 Level-2, Sentinel-2 L2A and ESA WorldCover 2021 are read from
+Microsoft Planetary Computer (anonymous SAS tokens, no account), only for each city's window.
+Urban Atlas 2021 needs a Copernicus Land Monitoring Service login that is not yet set up, so
+tree cover and built-up share come from **ESA WorldCover 2021** (10 m) instead. Building
+height is not yet included (candidate for Sprint 4: GHSL built height or Urban Atlas).
+
+City areas are 30 × 30 km squares around each centre on the 1 km census grid; cells with at
+least 50 residents enter the index.
+
+## 2026-12-07 · HVI built from two domains, not one PCA over all indicators
+
+A single PCA over all five indicators gave the share aged 65+ a negative loading in Berlin
+(−0.34) and Paris (−0.18): older residents live mostly in greener, cooler outer districts.
+That index would rate cells with more older residents as less vulnerable. The HVI therefore
+averages (1) an environmental exposure index (PCA of surface temperature, built-up share,
+NDVI and tree cover) and (2) the share aged 65+. Rankings are stable when any one
+environmental indicator is dropped (Spearman ρ ≥ 0.94) and when exposure is weighted 2/3
+(ρ ≥ 0.83).
+
+## 2026-12-07 · Daytime surface temperature in Mediterranean cities
+
+In Athens and Madrid the most vulnerable fifth of cells is not hotter by Landsat surface
+temperature than the least vulnerable fifth (−0.9 °C and +0.8 °C). At the ~10:30 satellite
+overpass, dry bare and grassy land at the city edge heats faster than the dense, shaded centre.
+Surface temperature is not air temperature; the exposure index therefore also uses built-up
+share and vegetation. Stated as a limitation.
+
+## 2026-12-07 · Validation results
+
+- **Berlin Environmental Atlas (Klimabewertung 2022):** our exposure index correlates
+  ρ = 0.84 with the atlas's bioclimatic rating of residential areas (surface temperature alone
+  0.80); the full HVI 0.21, because the atlas rates heat only and older Berliners live in
+  cooler areas (ρ = −0.60).
+- **National estimates, summer 2025:** model heat-attributable deaths are 2.7× the RKI
+  estimate (Germany), 0.7× Santé publique France (France) and 4.3× MoMo (Spain); the Spain
+  2024 → 2025 increase has the same direction (+26% model, +88% MoMo). Counting only weeks
+  above each region's heat threshold changes Germany and Spain little (2.4×, 3.5×).
+  **Interpretation:** right direction, but magnitude too high outside France. Candidate causes
+  for Sprint 4: weekly instead of daily data, low MMTs (attribution starts at mild weeks),
+  per-region fits without pooling. Agencies also use different methods and periods.
