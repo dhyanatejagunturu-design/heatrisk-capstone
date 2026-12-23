@@ -150,3 +150,22 @@ share and vegetation. Stated as a limitation.
   **Interpretation:** right direction, but magnitude too high outside France. Candidate causes
   for Sprint 4: weekly instead of daily data, low MMTs (attribution starts at mild weeks),
   per-region fits without pooling. Agencies also use different methods and periods.
+
+## 2026-12-23 · Sprint 4: pooled curves are the final estimates
+
+**Problem.** Region-by-region curves overestimated heat deaths and gave noisy minimum-mortality
+temperatures (MMT IQR up to 6.3 °C within Greece).
+
+**Decision.** Pool curves within country by multivariate random-effects meta-analysis on a
+common percentile scale (Gasparrini et al. 2015), shrink each region to its BLUP, and count
+heat-attributable deaths in the forward perspective with Monte Carlo 95% intervals. Pooling
+reduces MMT spread (e.g., Greece IQR 6.3 → 2.5 °C) and moves estimates closer to
+peer-reviewed studies (median ratio 1.43 → 1.21).
+
+**Validation reference.** Peer-reviewed estimates that use the same data and family of method
+(Ballester et al. 2023; Gallo et al. 2024; Nature Medicine 2025) are the main benchmark. Agency
+figures stay in the report but are not like-for-like. We do **not** rescale our numbers to
+match any reference: that would make the validation circular.
+
+**Time spline.** Kept at 6 df per year. Quasi-AIC prefers 8–10 df in most regions, so a
+smaller df (which strengthens the French signal) is not justified by the data.

@@ -237,3 +237,127 @@ def city_vulnerability_maps() -> Path:
                  "white: no data or fewer than 50 residents", fontsize=12, fontweight="bold")
     fig.tight_layout(rect=(0, 0.02, 1, 0.98))
     return _save(fig, "s3_city_vulnerability")
+
+
+# ---------------------------------------------------------------- Sprint 4
+def pooled_country_curves(country_curves: pd.DataFrame) -> Path:
+    """Country mean curves on the percentile scale (relative risk vs each country's MMT)."""
+    fig, ax = plt.subplots(figsize=(9, 5.2))
+    ends = {}
+    for c, g in country_curves.groupby("country"):
+        ax.fill_between(g["pct"], g["rr_lo"], g["rr_hi"], color=COUNTRY_COLOURS[c], alpha=0.12,
+                        lw=0)
+        ax.plot(g["pct"], g["rr"], color=COUNTRY_COLOURS[c], lw=2.2)
+        ends[c] = float(g["rr"].iloc[-1])
+    placed: list[float] = []
+    for c, v in sorted(ends.items(), key=lambda kv: kv[1]):     # nudge labels apart
+        y = max(v, placed[-1] + 0.018) if placed else v
+        placed.append(y)
+        ax.text(100.5, y, f"{COUNTRY_NAMES[c]}  {v:.2f}", va="center",
+                color=COUNTRY_COLOURS[c], fontsize=9.5, fontweight="bold")
+    ax.axhline(1, color=GREY, lw=0.8)
+    ax.set_xlim(1, 99)
+    ax.set_xlabel("Weekly mean temperature, percentile of each region's own range")
+    ax.set_ylabel("Relative risk of death (vs MMT)")
+    ax.grid(axis="y", color="#eee")
+    ax.set_title("Pooled country curves: heat risk is steepest in Greece, flattest in France\n"
+                 "multivariate meta-analysis of regional curves · lags 0–2 · 95% CI",
+                 fontsize=11, loc="left")
+    fig.tight_layout()
+    return _save(fig, "s4_pooled_country_curves")
+
+
+def city_pooled_curves(curves: pd.DataFrame, risk: pd.DataFrame,
+                       cities: dict[str, str]) -> Path:
+    fig, axes = plt.subplots(2, 3, figsize=(11, 7), sharey=True)
+    axes = axes.ravel()
+    for ax, (geo, name) in zip(axes, cities.items(), strict=False):
+        c = curves[curves["geo"] == geo]
+        r = risk[risk["geo"] == geo].iloc[0]
+        ax.plot(c["temp"], c["rr_own"], color=GREY, lw=1.5, ls="--")
+        ax.fill_between(c["temp"], c["rr_lo"], c["rr_hi"], color=ACCENT_LIGHT, alpha=0.6, lw=0)
+        ax.plot(c["temp"], c["rr"], color=ACCENT, lw=2.2)
+        ax.axhline(1, color=GREY, lw=0.8)
+        if pd.notna(r["heat_threshold"]):
+            ax.axvline(r["heat_threshold"], color="#c0392b", lw=1.2, ls="--")
+            ax.text(r["heat_threshold"] - 0.4, 2.05, f"threshold\n{r['heat_threshold']:.1f} °C",
+                    color="#c0392b", fontsize=9, va="top", ha="right")
+        ax.set_title(f"{name}\n", fontsize=11)
+        ax.text(0.5, 1.02, f"RR at 99th pct: {r['rr_p99']:.2f} "
+                f"({r['rr_p99_lo']:.2f}–{r['rr_p99_hi']:.2f})", transform=ax.transAxes,
+                ha="center", fontsize=8.5, color="#555")
+        ax.set_xlabel("Weekly mean temperature (°C)")
+        ax.grid(axis="y", color="#eee")
+        ax.set_ylim(0.85, 2.1)
+    axes[0].set_ylabel("Relative risk of death (vs MMT)")
+    axes[3].set_ylabel("Relative risk of death (vs MMT)")
+    legend = axes[5]
+    legend.axis("off")
+    legend.plot([], [], color=ACCENT, lw=2.2, label="Pooled (shrunk to country)")
+    legend.fill_between([], [], [], color=ACCENT_LIGHT, alpha=0.6, label="95% confidence band")
+    legend.plot([], [], color=GREY, ls="--", label="Region on its own (Sprint 2)")
+    legend.plot([], [], color="#c0392b", ls="--", label="Pooled heat threshold")
+    legend.legend(loc="center", frameon=False, fontsize=10)
+    fig.suptitle("City regions before and after pooling within country, 2015–2025",
+                 fontsize=12, fontweight="bold")
+    fig.tight_layout()
+    return _save(fig, "s4_city_pooled_curves")
+
+
+def validation_bars(val: pd.DataFrame) -> Path:
+    """Model vs peer-reviewed study estimates (left) and national agencies (right)."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5.4), gridspec_kw={"width_ratios": [3, 1.1]})
+    series = [("official", "Reference estimate", "#333333"),
+              ("s3_region", "Sprint 3 (regional curves)", GREY_LIGHT),
+              ("pooled", "Sprint 4 pooled", ACCENT)]
+    for ax, kind, title in ((axes[0], "study", "Peer-reviewed studies (Nature Medicine)"),
+                            (axes[1], "agency", "National agencies")):
+        v = val[val["kind"] == kind].sort_values(["year", "country"]).reset_index(drop=True)
+        x = np.arange(len(v))
+        w = 0.27
+        for i, (col, name, colour) in enumerate(series):
+            pos = x + (i - 1) * w
+            ax.bar(pos, v[col], width=w, color=colour, label=name)
+            if col == "pooled":
+                ax.errorbar(pos, v[col], yerr=[v[col] - v["pooled_lo"], v["pooled_hi"] - v[col]],
+                            fmt="none", ecolor="#333", lw=0.9, capsize=2)
+            if col == "official" and "lo" in v and v["lo"].notna().any():
+                ok = v["lo"].notna()
+                ax.errorbar(pos[ok], v.loc[ok, col], yerr=[v.loc[ok, col] - v.loc[ok, "lo"],
+                                                           v.loc[ok, "hi"] - v.loc[ok, col]],
+                            fmt="none", ecolor="#888", lw=0.9, capsize=2)
+        ax.set_xticks(x, [f"{c}\n{y}" for c, y in zip(v["country"], v["year"], strict=True)],
+                      fontsize=9)
+        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda q, _:
+                                                                     f"{q/1000:.0f}k"))
+        ax.grid(axis="y", color="#eee")
+        ax.set_axisbelow(True)
+        ax.set_title(title, fontsize=11, loc="left")
+    axes[0].set_ylabel("Heat-attributable deaths in the reference period")
+    axes[0].legend(frameon=False, loc="upper left", fontsize=9)
+    fig.suptitle("Pooled estimates track peer-reviewed studies; agencies count fewer deaths",
+                 fontsize=12, fontweight="bold", x=0.01, ha="left")
+    fig.tight_layout()
+    return _save(fig, "s4_validation")
+
+
+def summer_heat_deaths(summ: pd.DataFrame) -> Path:
+    s = summ[(summ["variant"] == "all") & summ["period"].str.startswith("JJA")].copy()
+    s["year"] = s["period"].str[4:].astype(int)
+    fig, axes = plt.subplots(1, 5, figsize=(14, 3.6), sharex=True)
+    for ax, c in zip(axes, COUNTRY_NAMES, strict=True):
+        g = s[s["country"] == c].sort_values("year")
+        full = g[g["year"] < g["year"].max()]
+        ax.fill_between(full["year"], full["lo"], full["hi"], color=COUNTRY_COLOURS[c],
+                        alpha=0.18, lw=0)
+        ax.plot(full["year"], full["estimate"], color=COUNTRY_COLOURS[c], lw=2, marker="o",
+                ms=3.5)
+        ax.set_title(COUNTRY_NAMES[c], fontsize=11)
+        ax.set_ylim(bottom=0)
+        ax.grid(axis="y", color="#eee")
+        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    axes[0].set_ylabel("Heat deaths, June–August")
+    fig.suptitle("Heat-attributable deaths each summer, pooled curves, 95% interval "
+                 "(2015–2025)", fontsize=12, fontweight="bold")
+    fig.tight_layout()
+    return _save(fig, "s4_summer_heat_deaths")

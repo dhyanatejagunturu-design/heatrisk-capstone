@@ -15,8 +15,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install package and test tools
-        run: pip install -e ".[test]" ruff
+        run: pip install -e ".[test]" ruff -r app/requirements.txt
       - name: Lint
-        run: ruff check src tests
+        run: ruff check src tests app
       - name: Test
         run: pytest

@@ -42,7 +42,7 @@
 - [x] Validate vs RKI, Santé publique France, MoMo (`docs/validation_s3.md`); SHAP
       (`docs/shap_results_s3.md`)
 - [x] Berlin HVI vs Environmental Atlas (`docs/berlin_atlas_s3.md`)
-- [ ] Pool regional curves within countries (moved to Sprint 4)
+- [x] Pool regional curves within countries (done in Sprint 4)
 - [ ] Urban Atlas building height (needs CLMS account)
 
 **Deliverable:** `city_hvi.parquet` (5 cities, 1 km cells), `reports/figures/s3_*`,
@@ -50,8 +50,16 @@ results in `docs/hvi_results_s3.md`.
 
 ## S4 checklist
 
-- [ ] Streamlit dashboard: maps, risk curves, drivers, country comparison
-- [ ] Complete tests and CI
-- [ ] Deploy to Streamlit Community Cloud if feasible
-- [ ] Limitations, data versions, final configuration
-- [ ] Report, presentation, demo
+- [x] Pooled curves within country: multivariate meta-analysis + BLUP
+      (`src/heatrisk/models/pooling.py`, `run_sprint4.py`)
+- [x] Heat-attributable deaths with 95% Monte Carlo intervals; validation against
+      peer-reviewed estimates (median ratio 1.21, r = 0.90) and agencies
+- [x] Streamlit dashboard: maps, risk curves (pooled vs own), heat deaths with intervals,
+      model comparison, city vulnerability, validation, drivers (SHAP), about & limitations
+- [x] Complete tests and CI (pooling tests, dashboard smoke test; ruff on app)
+- [x] Deployable bundle (`app/data`, `app/requirements.txt`); deployment needs the
+      repository owner to sign in to Streamlit Community Cloud
+- [x] Limitations, data versions, final configuration (`docs/limitations.md`)
+- [x] Final report and presentation
+
+**Deliverable:** `docs/pooled_results_s4.md`, figures `reports/figures/s4_*`, dashboard.

@@ -1,12 +1,15 @@
 """Heat Risk EU dashboard.
 
 Run:  streamlit run app/streamlit_app.py
-Reads small precomputed tables from data/processed (built by the Sprint 1-3 pipeline).
+Reads small precomputed tables from data/processed when the pipeline has been run locally,
+otherwise from the committed bundle in app/data (python -m heatrisk.app_data).
 """
 
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -14,12 +17,15 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from heatrisk.config import data_path, load_settings
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))      # works without `pip install -e .` (Streamlit Cloud)
+from heatrisk.config import PROJECT_ROOT, data_path, load_settings  # noqa: E402
 
 st.set_page_config(page_title="Heat Risk EU", page_icon="🌡️", layout="wide")
 SETTINGS = load_settings()
 COUNTRY_NAMES = SETTINGS["countries"]
-PROCESSED = data_path("processed")
+LOCAL = data_path("processed")
+PROCESSED = LOCAL if (LOCAL / "region_risk_pooled.parquet").exists() else ROOT / "app" / "data"
 MODELS = {"naive": "Naive (5-yr mean)", "seasonal": "Seasonal baseline",
           "glm_temp": "Quasi-Poisson + temperature", "lgbm": "LightGBM"}
 
@@ -44,12 +50,17 @@ def region_shapes() -> dict:
 
 
 try:
-    panel, risk, curves = load("panel_weekly"), load("region_risk"), load("risk_curves")
-    preds, attrib = load("predictions_test"), load("heat_attributable_weekly")
+    panel, risk_s2, preds = load("panel_weekly"), load("region_risk"), load("predictions_test")
+    pooled, curves = load("region_risk_pooled"), load("risk_curves_pooled")
+    attrib, summ = load("heat_attributable_pooled"), load("heat_deaths_summary")
+    val, country_curves = load("validation_s4"), load("country_curves")
 except FileNotFoundError as e:
     st.error(f"Missing pipeline output: {e.filename}. Run the commands in the README first.")
     st.stop()
 
+risk = pooled.merge(risk_s2[["geo", "heat_threshold_nocovid", "rr_p99_lo", "rr_p99_hi"]]
+                    .rename(columns={"rr_p99_lo": "rr_p99_lo_own", "rr_p99_hi": "rr_p99_hi_own"}),
+                    on="geo", how="left")
 risk["country_name"] = risk["country"].map(COUNTRY_NAMES)
 label = dict(zip(risk["geo"], risk["name"] + " (" + risk["geo"] + ")", strict=True))
 
@@ -64,16 +75,24 @@ default_geo = {"All": "ES300", "DE": "DE3", "FR": "FR101", "IT": "ITI43", "ES": 
 geos = in_scope.sort_values("name")["geo"].tolist()
 geo = st.sidebar.selectbox("Region", geos, index=geos.index(default_geo),
                            format_func=lambda g: label[g])
+use_pooled = st.sidebar.radio(
+    "Risk curves", ["Pooled within country (final)", "Region on its own (Sprint 2)"],
+    help="Pooled curves borrow strength from other regions of the same country "
+         "(multivariate meta-analysis). They are less noisy and are the final estimates.",
+) .startswith("Pooled")
+sfx = "" if use_pooled else "_own"
 st.sidebar.markdown("---")
 st.sidebar.caption("Results describe places, not individuals. 2026 data is provisional; "
                    "temperature ends 30 June 2026. Germany is modelled by federal state.")
 
 st.title("Heat Risk EU")
 st.caption("Heat-related mortality in Germany, France, Italy, Spain and Greece · "
-           "state after Sprint 3 (data pipeline, regional models, city vulnerability)")
+           "final version (Sprint 4): pooled regional risk curves, city vulnerability, "
+           "validation")
 
 tabs = st.tabs(["Overview", "Heat thresholds", "Risk curve", "Model comparison",
-                "Heat-attributable deaths", "City vulnerability", "Validation & SHAP"])
+                "Heat-attributable deaths", "City vulnerability", "Validation & SHAP",
+                "About & limitations"])
 
 # ------------------------------------------------------------------ overview
 with tabs[0]:
@@ -83,7 +102,8 @@ with tabs[0]:
     c2.metric("Region-weeks", f"{len(p):,}")
     c3.metric("Years", f"{p['year'].min()}–{p['year'].max()}",
               help=f"{p['iso_week'].min()} to {p['iso_week'].max()}")
-    c4.metric("Heat threshold found", f"{in_scope['heat_threshold'].notna().sum()}/{len(in_scope)}",
+    c4.metric("Heat threshold found",
+              f"{in_scope['heat_threshold' + sfx].notna().sum()}/{len(in_scope)}",
               help="Regions with a statistically significant heat threshold")
 
     st.subheader(f"Weekly deaths and temperature · {label[geo]}")
@@ -111,8 +131,9 @@ with tabs[0]:
 with tabs[1]:
     st.subheader("Weekly mean temperature at which heat deaths start to rise")
     shapes = region_shapes()
-    m = in_scope.assign(threshold=in_scope["heat_threshold"].round(1),
-                        status=np.where(in_scope["heat_threshold"].notna(),
+    m = in_scope.assign(threshold=in_scope["heat_threshold" + sfx].round(1),
+                        mmt=in_scope["mmt" + sfx], rr_p99=in_scope["rr_p99" + sfx],
+                        status=np.where(in_scope["heat_threshold" + sfx].notna(),
                                         "significant", "no significant heat effect"))
     centre = {"All": (44.5, 10.0, 3.3), "DE": (51.2, 10.4, 4.6), "FR": (46.5, 2.5, 4.6),
               "IT": (42.0, 12.5, 4.6), "ES": (39.8, -3.5, 4.6), "EL": (38.6, 23.5, 5.2)}[country]
@@ -124,7 +145,7 @@ with tabs[1]:
         labels={"threshold": "Threshold (°C)", "mmt": "MMT (°C)", "rr_p99": "RR at 99th pct"},
         map_style="carto-positron", center={"lat": centre[0], "lon": centre[1]},
         zoom=centre[2], opacity=0.85, height=620)
-    grey = m[m["heat_threshold"].isna()]
+    grey = m[m["threshold"].isna()]
     fig.add_trace(go.Choroplethmap(geojson=shapes, locations=grey["geo"],
                                    featureidkey="properties.geo", z=np.zeros(len(grey)),
                                    colorscale=[[0, "#cfcfcf"], [1, "#cfcfcf"]],
@@ -135,10 +156,10 @@ with tabs[1]:
     st.caption("Grey: no statistically significant heat effect. Hover a region for its "
                "minimum-mortality temperature (MMT) and relative risk at its 99th percentile.")
 
-    summary = (in_scope.groupby("country_name")
+    summary = (m.groupby("country_name")
                .agg(regions=("geo", "size"),
-                    significant=("heat_threshold", lambda s: int(s.notna().sum())),
-                    median_mmt=("mmt", "median"), median_threshold=("heat_threshold", "median"),
+                    significant=("threshold", lambda s: int(s.notna().sum())),
+                    median_mmt=("mmt", "median"), median_threshold=("threshold", "median"),
                     median_rr_p99=("rr_p99", "median"))
                .round(2).reset_index().rename(columns={"country_name": "country"}))
     st.dataframe(summary, hide_index=True)
@@ -149,33 +170,52 @@ with tabs[2]:
     c = curves[curves["geo"] == geo]
     st.subheader(f"Temperature–mortality curve · {label[geo]}")
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Minimum-mortality temperature", f"{r['mmt']:.1f} °C")
-    k2.metric("Heat threshold", "none significant" if pd.isna(r["heat_threshold"])
-              else f"{r['heat_threshold']:.1f} °C")
-    k3.metric("Extra risk at 99th percentile", f"{(r['rr_p99'] - 1) * 100:+.0f}%",
-              help=f"95% CI {r['rr_p99_lo']:.2f}–{r['rr_p99_hi']:.2f}")
-    k4.metric("Threshold without COVID years",
-              "none" if pd.isna(r["heat_threshold_nocovid"])
-              else f"{r['heat_threshold_nocovid']:.1f} °C")
+    k1.metric("Minimum-mortality temperature", f"{r['mmt' + sfx]:.1f} °C",
+              help=f"{r['mmt_pct' + sfx]:.0f}th percentile of this region's weekly temperatures")
+    thr = r["heat_threshold" + sfx]
+    k2.metric("Heat threshold", "none significant" if pd.isna(thr) else f"{thr:.1f} °C")
+    lo, hi = ((r["rr_p99_lo"], r["rr_p99_hi"]) if use_pooled
+              else (r["rr_p99_lo_own"], r["rr_p99_hi_own"]))
+    k3.metric("Extra risk at 99th percentile", f"{(r['rr_p99' + sfx] - 1) * 100:+.0f}%",
+              help=f"95% CI {lo:.2f}–{hi:.2f}")
+    k4.metric("Pulled towards country mean", f"{r['shrinkage'] * 100:.0f}%",
+              help="Share of this region's own uncertainty removed by pooling (1 − trace of "
+                   "pooled variance / trace of own variance)")
     fig = go.Figure()
     fig.add_scatter(x=pd.concat([c["temp"], c["temp"][::-1]]),
                     y=pd.concat([c["rr_hi"], c["rr_lo"][::-1]]), fill="toself",
-                    fillcolor="rgba(31,78,140,0.18)", line={"width": 0}, name="95% CI",
-                    hoverinfo="skip")
+                    fillcolor="rgba(31,78,140,0.18)", line={"width": 0},
+                    name="95% CI (pooled)", hoverinfo="skip")
     fig.add_scatter(x=c["temp"], y=c["rr"], line={"color": "#1f4e8c", "width": 3},
-                    name="Relative risk", hovertemplate="%{x:.1f} °C: RR %{y:.3f}<extra></extra>")
+                    name="Pooled within country",
+                    hovertemplate="%{x:.1f} °C: RR %{y:.3f}<extra></extra>")
+    fig.add_scatter(x=c["temp"], y=c["rr_own"], line={"color": "#888", "width": 1.6,
+                                                       "dash": "dash"},
+                    name="Region on its own",
+                    hovertemplate="%{x:.1f} °C: RR %{y:.3f}<extra></extra>")
     fig.add_hline(y=1, line_color="#888", line_width=1)
-    fig.add_vline(x=r["mmt"], line_dash="dot", line_color="#888",
+    fig.add_vline(x=r["mmt" + sfx], line_dash="dot", line_color="#888",
                   annotation_text="MMT", annotation_position="bottom right")
-    if pd.notna(r["heat_threshold"]):
-        fig.add_vline(x=r["heat_threshold"], line_dash="dash", line_color="#c0392b",
+    if pd.notna(thr):
+        fig.add_vline(x=thr, line_dash="dash", line_color="#c0392b",
                       annotation_text="heat threshold", annotation_position="top left")
-    fig.update_layout(height=430, margin={"t": 10},
+    fig.update_layout(height=430, margin={"t": 10}, legend={"orientation": "h", "y": 1.08},
                       xaxis_title="Weekly mean temperature, population-weighted (°C)",
                       yaxis_title="Relative risk of death vs MMT (lags 0–2 weeks)")
     st.plotly_chart(fig, use_container_width=True)
-    st.caption("Quasi-Poisson model per region, 2015–2025, with natural splines of temperature "
-               "at lags 0–2 weeks and a flexible time trend. See docs/decisions.md.")
+    st.caption("Quasi-Poisson model per region, 2015–2025 (natural splines of temperature at "
+               "lags 0–2 weeks, flexible time trend), then pooled within country by "
+               "multivariate random-effects meta-analysis. MMT and threshold follow the curve "
+               "chosen in the sidebar.")
+
+    st.subheader("Country curves on a common scale")
+    cc = country_curves.assign(country_name=lambda d: d["country"].map(COUNTRY_NAMES))
+    fig = px.line(cc, x="pct", y="rr", color="country_name", height=360,
+                  labels={"pct": "Percentile of each region's own weekly temperatures",
+                          "rr": "Relative risk vs MMT", "country_name": "Country"})
+    fig.add_hline(y=1, line_color="#888", line_width=1)
+    fig.update_layout(margin={"t": 10})
+    st.plotly_chart(fig, use_container_width=True)
 
 # ------------------------------------------------------------------ model comparison
 with tabs[3]:
@@ -210,19 +250,39 @@ with tabs[3]:
 # ------------------------------------------------------------------ attributable deaths
 with tabs[4]:
     st.subheader("Heat-attributable deaths, June–August")
-    a = attrib.merge(risk[["geo", "country"]], on="geo")
-    a = a[pd.to_datetime(a["iso_week"] + "-1", format="%G-W%V-%u").dt.month.isin([6, 7, 8])]
+    sm = summ[(summ["variant"] == "all") & summ["period"].str.startswith("JJA")].copy()
+    sm["year"] = sm["period"].str[4:].astype(int)
+    sm = sm[sm["year"] < 2026]
     if country != "All":
-        a = a[a["country"] == country]
-    by = a.groupby(["year", "country"], as_index=False)["heat_deaths"].sum()
-    by["country"] = by["country"].map(COUNTRY_NAMES)
-    fig = px.bar(by, x="year", y="heat_deaths", color="country", height=420,
-                 labels={"heat_deaths": "Heat-attributable deaths", "year": "Summer"})
+        sm = sm[sm["country"] == country]
+    sm["country_name"] = sm["country"].map(COUNTRY_NAMES)
+    col = "estimate" if use_pooled else "own_curves"
+    fig = px.bar(sm, x="year", y=col, color="country_name", height=420,
+                 error_y=(sm["hi"] - sm["estimate"]) if use_pooled and country != "All" else None,
+                 error_y_minus=(sm["estimate"] - sm["lo"]) if use_pooled and country != "All"
+                 else None,
+                 labels={col: "Heat-attributable deaths", "year": "Summer",
+                         "country_name": "Country"})
     fig.update_layout(margin={"t": 10})
     st.plotly_chart(fig, use_container_width=True)
-    st.caption("Deaths × (1 − 1/RR) in weeks hotter than each region's MMT, summed over "
-               "regions. 2026 covers June only. Validation against RKI, Santé publique France "
-               "and MoMo follows in Sprint 3.")
+    st.dataframe(sm.pivot(index="year", columns="country_name", values="estimate").round(0),
+                 use_container_width=True)
+    st.caption("Forward perspective: a week warmer than the region's MMT contributes "
+               "(1 − 1/RR) × mean deaths of that week and the next two. 95% intervals from "
+               "1,000 Monte Carlo draws of the pooled curves (pick one country to see them on the "
+               "chart). 2026 is left out (temperature ends 30 June 2026).")
+
+    st.subheader(f"Summer heat deaths by year · {label[geo]}")
+    a = attrib[attrib["geo"] == geo].groupby("year", as_index=False)[["heat_deaths",
+                                                                     "heat_deaths_own"]].sum()
+    a = a[a["year"] < 2026].rename(columns={"heat_deaths": "Pooled",
+                                            "heat_deaths_own": "Region on its own"})
+    fig = px.bar(a.melt(id_vars="year", var_name="Curve", value_name="deaths"), x="year",
+                 y="deaths", color="Curve", barmode="group", height=320,
+                 color_discrete_sequence=["#1f4e8c", "#bbbbbb"],
+                 labels={"deaths": "Heat-attributable deaths", "year": "Summer"})
+    fig.update_layout(margin={"t": 10})
+    st.plotly_chart(fig, use_container_width=True)
 
 
 # ------------------------------------------------------------------ city vulnerability (Sprint 3)
@@ -294,15 +354,48 @@ with tabs[5]:
                "vegetation, tree cover) and the share aged 65+. Hot spots: Local Moran's I, "
                "p < 0.05.")
 
-# ------------------------------------------------------------------ validation (Sprint 3)
+# ------------------------------------------------------------------ validation
 with tabs[6]:
-    from heatrisk.config import PROJECT_ROOT
+    st.subheader("Do our heat-death estimates agree with others?")
+    v = val.copy()
+    v["label"] = v["country"].map(COUNTRY_NAMES) + " " + v["year"].astype(str)
+    v["ratio"] = v["pooled"] / v["official"]
+    kind = st.radio("Compare with", ["Peer-reviewed studies", "National agencies"],
+                    horizontal=True)
+    v = v[v["kind"] == ("study" if kind.startswith("Peer") else "agency")]
+    long = v.melt(id_vars=["label", "agency"], value_vars=["official", "s3_region", "pooled"],
+                  var_name="series", value_name="deaths")
+    long["series"] = long["series"].map({"official": "Reference estimate",
+                                         "s3_region": "Sprint 3 (regional curves)",
+                                         "pooled": "Sprint 4 pooled"})
+    fig = px.bar(long, x="label", y="deaths", color="series", barmode="group", height=420,
+                 hover_data=["agency"],
+                 color_discrete_sequence=["#333333", "#cfcfc8", "#1f5fbf"],
+                 labels={"label": "", "deaths": "Heat-attributable deaths", "series": ""})
+    fig.update_layout(margin={"t": 10}, legend={"orientation": "h", "y": 1.08})
+    st.plotly_chart(fig, use_container_width=True)
+    c1, c2 = st.columns(2)
+    c1.metric("Median ratio, pooled ÷ reference", f"{v['ratio'].median():.2f}")
+    if len(v) > 2:
+        c2.metric("Correlation across country-years",
+                  f"{np.corrcoef(v['pooled'], v['official'])[0, 1]:.2f}")
+    st.caption("Peer-reviewed: Ballester et al. 2023 (summer 2022), Gallo et al. 2024 (2023), "
+               "ISGlobal/Nature Medicine 2025 (summer 2024), all from Eurostat weekly deaths "
+               "with temperature–mortality curves, like ours. Agencies (RKI, Santé publique "
+               "France, MoMo) use their own methods and often count heatwave episodes only. "
+               "France is underestimated by our model (weak weekly signal; see About).")
 
-    for f in ("validation_s3.md", "berlin_atlas_s3.md"):
-        path = PROJECT_ROOT / "docs" / f
-        if path.exists():
-            st.markdown(path.read_text().replace("# ", "### ", 1))
-    shap_png = PROJECT_ROOT / "reports" / "figures" / "s3_shap.png"
-    if shap_png.exists():
+    path = PROJECT_ROOT / "docs" / "berlin_atlas_s3.md"
+    if path.exists():
+        st.markdown(path.read_text().replace("# ", "### ", 1))
+    shap_png = next((f for f in (PROJECT_ROOT / "reports" / "figures" / "s3_shap.png",
+                                 ROOT / "app" / "data" / "s3_shap.png") if f.exists()), None)
+    if shap_png:
         st.subheader("What drives the LightGBM forecasts (SHAP)")
         st.image(str(shap_png))
+
+# ------------------------------------------------------------------ about
+with tabs[7]:
+    path = PROJECT_ROOT / "docs" / "limitations.md"
+    if path.exists():
+        st.markdown(path.read_text())

@@ -44,3 +44,6 @@ dist/
 # Figures are generated; keep the folder only
 reports/figures/*
 !reports/figures/.gitkeep
+
+# Dashboard data bundle (small, aggregated; built by python -m heatrisk.app_data)
+!app/data/*.parquet

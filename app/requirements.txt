@@ -1,0 +1,8 @@
+# Dashboard only (Streamlit Community Cloud). The full pipeline uses environment.yml.
+streamlit>=1.40
+plotly>=6.0
+pandas>=2.2
+numpy>=2.0
+pyarrow>=17
+pyyaml>=6.0
+pyproj>=3.6

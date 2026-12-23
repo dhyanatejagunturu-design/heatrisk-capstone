@@ -10,16 +10,30 @@ Authors: Dhyana Teja Gunturu and Sai Vamshi Pakala.
 
 The project works at two levels:
 
-- **Regional (NUTS 3).** Weekly Eurostat deaths are linked with
-  population-weighted E-OBS temperature. A lagged quasi-Poisson model estimates
-  each region's heat threshold and risk curve, and LightGBM plus a naive
-  baseline serve as comparisons. Models train on 2015–2025 and test on summer 2026.
-- **City (1 km grid).** A Heat Vulnerability Index for Berlin, Paris, Rome,
-  Madrid and Athens combines Landsat surface temperature, Sentinel-2 NDVI,
-  Urban Atlas land use and the share of residents aged 65+. Local Moran's I
-  finds hot-spot clusters.
+- **Regional (330 regions).** Weekly Eurostat deaths (2015–2025) are linked with
+  population-weighted E-OBS temperature. A lagged quasi-Poisson model gives each region a
+  temperature–mortality curve; curves are then pooled within each country (multivariate
+  meta-analysis) to estimate heat thresholds, relative risks and heat-attributable deaths
+  with 95% intervals. LightGBM, a seasonal model and a naive baseline are compared as
+  forecasters on summer 2025.
+- **City (1 km grid).** A Heat Vulnerability Index for Berlin, Paris, Rome, Madrid and
+  Athens combines Landsat surface temperature, Sentinel-2 NDVI, ESA WorldCover tree cover and
+  built-up share, and the share of residents aged 65+. Local Moran's I finds hot spots.
 
-A Streamlit dashboard shows the maps, risk curves and risk drivers.
+A Streamlit dashboard shows maps, risk curves, heat deaths, city vulnerability and validation.
+
+## Main results
+
+| | |
+|---|---|
+| Regions with a significant heat threshold (pooled) | 241 of 330 |
+| Relative risk at the 99th percentile vs MMT (country mean) | Greece 1.34 · Italy 1.21 · Spain 1.20 · Germany 1.07 · France 1.02 |
+| Agreement with peer-reviewed heat-death estimates, 2022–2024 | median ratio 1.21, correlation 0.90 (14 country-years) |
+| Best forecaster, summer 2025 | LightGBM, WAPE 6.4% (naive 8.4%) |
+| Berlin exposure index vs Environmental Atlas | Spearman ρ = 0.84 (633 cells) |
+
+Details: `docs/pooled_results_s4.md`, `docs/model_results_s2.md`, `docs/hvi_results_s3.md`;
+limitations and data versions: `docs/limitations.md`.
 
 ## Repository layout
 
@@ -32,12 +46,13 @@ notebooks/         exploration notebooks (numbered, e.g. 01_eurostat_deaths.ipyn
 src/heatrisk/
   data/            download + cleaning (Eurostat, E-OBS, GISCO) and panel builder
   exposure/        census cells -> regions, population-weighted temperature
-  models/          naive baseline, quasi-Poisson, LightGBM
+  models/          naive baseline, quasi-Poisson, LightGBM, pooling (meta-analysis)
   vulnerability/   Landsat LST, NDVI, HVI (PCA), hot spots
-  validation/      comparison with RKI, Santé publique France, MoMo
+  validation/      official estimates, Berlin atlas, SHAP
+  app_data.py      exports the dashboard data bundle to app/data
   checks.py        data-quality checks used by pipeline and tests
   datalog.py       helper to append to data_log.csv
-app/               Streamlit dashboard
+app/               Streamlit dashboard (+ data/ bundle, requirements.txt)
 tests/             pytest data checks and unit tests
 scripts/macos/     one-time macOS setup helpers (Colima signing)
 reports/           figures and final report material
@@ -79,9 +94,11 @@ python -m heatrisk.models.run_sprint2       # risk curves, model comparison, MLf
 python -m heatrisk.vulnerability.satellite  # Landsat, Sentinel-2, WorldCover per city (~3 min)
 python -m heatrisk.vulnerability.hvi        # Heat Vulnerability Index + hot spots
 python -m heatrisk.validation.explain       # SHAP for LightGBM
-python -m heatrisk.validation.official      # comparison with RKI / SpF / MoMo
+python -m heatrisk.validation.official      # Sprint 3 comparison with RKI / SpF / MoMo
 python -m heatrisk.validation.berlin_atlas  # comparison with Berlin Environmental Atlas
-python -m heatrisk.models.figures           # report figures
+python -m heatrisk.models.run_sprint4       # pooled curves, heat deaths with CIs, validation
+python -m heatrisk.models.figures           # Sprint 2 report figures
+python -m heatrisk.app_data                 # refresh the dashboard bundle in app/data
 ```
 
 View experiment runs with `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
@@ -92,6 +109,14 @@ Other commands:
 pytest                                   # data checks and unit tests
 streamlit run app/streamlit_app.py       # dashboard
 ```
+
+### Deploying the dashboard
+
+The dashboard runs from the small bundle in `app/data`, so it needs no pipeline run:
+
+1. Sign in at share.streamlit.io with the GitHub account that owns this repository.
+2. Create app → repository `heatrisk-capstone`, branch `main`, main file
+   `app/streamlit_app.py`. Dependencies come from `app/requirements.txt`.
 
 Study regions: NUTS 3 for FR, IT, ES, EL and NUTS 1 for DE (Eurostat has no finer
 weekly deaths for Germany). See `docs/decisions.md`.

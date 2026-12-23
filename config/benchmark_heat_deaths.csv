@@ -1,0 +1,15 @@
+country,year,agency,estimate,lo,hi,period_start,period_end,note,url
+DE,2022,Ballester et al. 2023,8173,5374,11018,2022-05-30,2022-09-04,"Table 1, weeks 22-35; Eurostat weekly deaths + DLNM, 823 regions",https://doi.org/10.1038/s41591-023-02419-z
+FR,2022,Ballester et al. 2023,4807,1739,8123,2022-05-30,2022-09-04,"Table 1, weeks 22-35",https://doi.org/10.1038/s41591-023-02419-z
+EL,2022,Ballester et al. 2023,3092,2217,3915,2022-05-30,2022-09-04,"Table 1, weeks 22-35",https://doi.org/10.1038/s41591-023-02419-z
+IT,2022,Ballester et al. 2023,18010,13793,22225,2022-05-30,2022-09-04,"Table 1, weeks 22-35",https://doi.org/10.1038/s41591-023-02419-z
+ES,2022,Ballester et al. 2023,11324,7908,14880,2022-05-30,2022-09-04,"Table 1, weeks 22-35",https://doi.org/10.1038/s41591-023-02419-z
+DE,2023,Gallo et al. 2024,6376,,,2023-01-01,2023-12-31,"whole year 2023 (press summary of Table 2)",https://doi.org/10.1038/s41591-024-03186-1
+EL,2023,Gallo et al. 2024,4339,,,2023-01-01,2023-12-31,"whole year 2023 (press summary of Table 2)",https://doi.org/10.1038/s41591-024-03186-1
+IT,2023,Gallo et al. 2024,12743,,,2023-01-01,2023-12-31,"whole year 2023 (press summary of Table 2)",https://doi.org/10.1038/s41591-024-03186-1
+ES,2023,Gallo et al. 2024,8352,,,2023-01-01,2023-12-31,"whole year 2023 (press summary of Table 2)",https://doi.org/10.1038/s41591-024-03186-1
+DE,2024,ISGlobal / Nat Med 2025,6282,,,2024-06-01,2024-09-30,"summer 2024; daily data; period June-September assumed; figure from ISGlobal summary, check paper",https://doi.org/10.1038/s41591-025-03954-7
+FR,2024,ISGlobal / Nat Med 2025,2451,,,2024-06-01,2024-09-30,"summer 2024; period June-September assumed; check paper",https://doi.org/10.1038/s41591-025-03954-7
+EL,2024,ISGlobal / Nat Med 2025,5980,,,2024-06-01,2024-09-30,"summer 2024; period June-September assumed; check paper",https://doi.org/10.1038/s41591-025-03954-7
+IT,2024,ISGlobal / Nat Med 2025,19038,,,2024-06-01,2024-09-30,"summer 2024; period June-September assumed; check paper",https://doi.org/10.1038/s41591-025-03954-7
+ES,2024,ISGlobal / Nat Med 2025,6743,,,2024-06-01,2024-09-30,"summer 2024; period June-September assumed; check paper",https://doi.org/10.1038/s41591-025-03954-7
